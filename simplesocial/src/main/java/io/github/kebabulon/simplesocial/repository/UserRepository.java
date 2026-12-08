@@ -17,5 +17,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByUsername(String username);
     boolean existsByUsername(String username);
 
+    @Query("select u from User u")
     Page<User> listAll(Pageable page);
 }
