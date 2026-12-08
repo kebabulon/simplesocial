@@ -12,6 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import lombok.*;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -33,6 +36,22 @@ public class PostService {
     @Transactional(readOnly = true)
     public Page<Post> getFeed(Pageable pageable) {
         return postRepository.findAllByOrderByCreatedAtDesc(pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Post> getFollowingFeed(long userId, Pageable pageable) {
+        User currentUser = userService.getUser(userId);
+        List<Long> authorIds = new ArrayList<>();
+
+        for (User author : currentUser.getFollowing()) {
+            authorIds.add(author.getId());
+        }
+
+        if (authorIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+
+        return postRepository.findAllByUser_IdInOrderByCreatedAtDesc(authorIds, pageable);
     }
 
     @Transactional(readOnly = true)

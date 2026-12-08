@@ -1,14 +1,17 @@
 package io.github.kebabulon.simplesocial.controller;
+import io.github.kebabulon.simplesocial.entity.User;
 import lombok.RequiredArgsConstructor;
 import io.github.kebabulon.simplesocial.dto.PostRequest;
 import io.github.kebabulon.simplesocial.dto.PostResponse;
 import io.github.kebabulon.simplesocial.mapper.PostMapper;
 import io.github.kebabulon.simplesocial.service.PostService;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -34,10 +37,19 @@ public class PostController {
     }
 
     @GetMapping
-    public ResponseEntity<PagedModel<PostResponse>> getFeed(
+    public ResponseEntity<PagedModel<PostResponse>> getGlobalFeed(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        var posts = postService.getFeed(pageOf(page, size)).map(postMapper::toResponse);
+        Page<PostResponse> posts = postService.getFeed(pageOf(page, size)).map(postMapper::toResponse);
+        return ResponseEntity.ok(new PagedModel<>(posts));
+    }
+
+    @GetMapping("/feed")
+    public ResponseEntity<PagedModel<PostResponse>> getFollowingFeed(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal User currentUser) {
+        Page<PostResponse> posts = postService.getFollowingFeed(currentUser.getId(), pageOf(page, size)).map(postMapper::toResponse);
         return ResponseEntity.ok(new PagedModel<>(posts));
     }
 
