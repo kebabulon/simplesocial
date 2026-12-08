@@ -1,5 +1,6 @@
 package io.github.kebabulon.simplesocial.service;
 
+import io.github.kebabulon.simplesocial.dto.UserResponse;
 import io.github.kebabulon.simplesocial.entity.Post;
 import io.github.kebabulon.simplesocial.entity.User;
 import io.github.kebabulon.simplesocial.repository.PostRepository;
@@ -30,7 +31,7 @@ public class PostService {
 
     @Transactional(readOnly = true)
     public Post getPost(long postId){
-        return postRepository.findById(postId).orElseThrow(() -> new RuntimeException("Post not found"));
+        return postRepository.findById(postId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
     }
 
     @Transactional(readOnly = true)
@@ -77,6 +78,32 @@ public class PostService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed");
         }
         postRepository.delete(post);
+    }
+
+    @Transactional
+    public void like(long postId, long currentUserId) {
+        Post post = getPost(postId);
+        User currentUser = userService.getUser(currentUserId);
+        currentUser.like(post);
+    }
+
+    @Transactional
+    public void unlike(long postId, long currentUserId) {
+        Post post = getPost(postId);
+        User currentUser = userService.getUser(currentUserId);
+        currentUser.unlike(post);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Post> getLikedPosts(long userId, Pageable pageable) {
+        return postRepository.findAllByLikedBy_IdOrderByCreatedAtDescIdDesc(userId, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserResponse> getPostLikes(long postId) {
+        return getPost(postId).getLikedBy().stream()
+                .map(user -> new UserResponse(user.getId(), user.getUsername()))
+                .toList();
     }
 
 }

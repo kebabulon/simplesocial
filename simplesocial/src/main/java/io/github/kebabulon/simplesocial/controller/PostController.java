@@ -1,4 +1,5 @@
 package io.github.kebabulon.simplesocial.controller;
+import io.github.kebabulon.simplesocial.dto.UserResponse;
 import io.github.kebabulon.simplesocial.entity.User;
 import lombok.RequiredArgsConstructor;
 import io.github.kebabulon.simplesocial.dto.PostRequest;
@@ -13,6 +14,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -69,6 +72,40 @@ public class PostController {
         PostResponse response = postMapper.toResponse(
                 postService.updatePost(id, request.userId(), request.title(), request.content()));
         return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/{id}/like")
+    public ResponseEntity<Void> like(
+            @PathVariable("id") long postId,
+            @AuthenticationPrincipal User currentUser) {
+
+        postService.like(postId, currentUser.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}/like")
+    public ResponseEntity<Void> unlike(
+            @PathVariable("id") long postId,
+            @AuthenticationPrincipal User currentUser) {
+        postService.unlike(postId, currentUser.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/likes")
+    public List<UserResponse> getPostLikes(@PathVariable("id") long postId) {
+        return postService.getPostLikes(postId);
+    }
+
+    @GetMapping("/liked")
+    public ResponseEntity<PagedModel<PostResponse>> getLikedPosts(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Page<PostResponse> posts = postService
+                .getLikedPosts(currentUser.getId(), pageOf(page, size))
+                .map(postMapper::toResponse);
+
+        return ResponseEntity.ok(new PagedModel<>(posts));
     }
 
     @DeleteMapping("/{id}")

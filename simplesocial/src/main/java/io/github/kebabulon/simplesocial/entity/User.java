@@ -42,13 +42,21 @@ public class User
     @ManyToMany(mappedBy = "following")
     private Set<User> followers = new HashSet<>();
 
+    @ManyToMany
+    @JoinTable(
+            name = "post_likes",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "post_id"),
+            uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "post_id"})
+    )
+    private Set<Post> likedPosts = new HashSet<>();
+
     public User(String username, String password) {
         this.username = username;
         this.password = password;
     }
     protected User(){}
-    //пустой обязательно нужен Hibernate без него не создаст объект
-	
+
 	public long getId() {
 		return id;
 	}
@@ -80,10 +88,21 @@ public class User
     public Set<User> getFollowing(){
         return following;
     }
+
+    public Set<Post> getLikedPosts() {
+        return likedPosts;
+    }
+
     public void follow(User targetUser) {
         following.add(targetUser);
     }
     public boolean unfollow(User targetUser) {
         return following.remove(targetUser);
+    }
+    public void like(Post post){
+        likedPosts.add(post);
+    }
+    public boolean unlike(Post post){
+        return likedPosts.remove(post);
     }
 }

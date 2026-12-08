@@ -24,5 +24,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     Page<Post> findAllByUser_IdInOrderByCreatedAtDesc(List<Long> authorIds, Pageable pageable);
 
     @EntityGraph(attributePaths = "user")
+    Page<Post> findAllByLikedBy_IdOrderByCreatedAtDescIdDesc(long userId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "user")
     Page<Post> findAllByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 }

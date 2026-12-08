@@ -1,6 +1,7 @@
 package io.github.kebabulon.simplesocial.service;
 
 import io.github.kebabulon.simplesocial.dto.UserResponse;
+import io.github.kebabulon.simplesocial.entity.Post;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -83,5 +84,4 @@ public class UserService {
     private UserResponse toResponse(User user) {
         return new UserResponse(user.getId(), user.getUsername());
     }
-
 }

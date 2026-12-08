@@ -8,7 +8,9 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.OffsetDateTime;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 @Entity
 @Table(name = "posts")
@@ -42,6 +44,10 @@ public class Post {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private OffsetDateTime updatedAt;
+
+    @Builder.Default
+    @ManyToMany(mappedBy = "likedPosts")
+    private Set<User> likedBy = new HashSet<>();
 
     public static Post create(User user, String title,String content){
         Objects.requireNonNull(user);
