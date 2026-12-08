@@ -4,6 +4,9 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.util.HashSet;
+import java.util.Set;
+
 @Entity
 @Table(name = "users")
 //@Entity(name="User") создаст таблицу user, а это зарезервированное слово в PostgreSQL.
@@ -27,6 +30,17 @@ public class User
 
     @Column(nullable = false)
 	private Boolean moderator = false;
+
+    @ManyToMany
+    @JoinTable(
+            name = "follows",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "followed_user_id")
+    )
+    private Set<User> following = new HashSet<>();
+
+    @ManyToMany(mappedBy = "following")
+    private Set<User> followers = new HashSet<>();
 
     public User(String username, String password) {
         this.username = username;
@@ -59,5 +73,17 @@ public class User
     }
     public void setModerator(boolean moderator) {
         this.moderator = moderator;
+    }
+    public Set<User> getFollowers(){
+        return followers;
+    }
+    public Set<User> getFollowing(){
+        return following;
+    }
+    public void follow(User targetUser) {
+        following.add(targetUser);
+    }
+    public boolean unfollow(User targetUser) {
+        return following.remove(targetUser);
     }
 }

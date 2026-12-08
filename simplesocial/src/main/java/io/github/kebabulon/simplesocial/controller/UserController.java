@@ -1,20 +1,52 @@
 package io.github.kebabulon.simplesocial.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Controller;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-
+import io.github.kebabulon.simplesocial.dto.UserResponse;
 import io.github.kebabulon.simplesocial.entity.User;
-// import io.github.kebabulon.simplesocial.services.UserServices;
+import io.github.kebabulon.simplesocial.service.UserService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 
-@Controller
-public class UserController
-{
-	// @Autowired
-    // через автовиред плохо писать private final UserRepository userreposuitory и
-    // и через конструктор (с lombok @RequiredArgsConstructor)
-	// private UserServices services;
+import java.util.List;
+
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/v1/users")
+public class UserController {
+    private final UserService userService;
+
+    @GetMapping("/{id}")
+    public UserResponse getProfile(@PathVariable("id") long userId) {
+        return userService.getProfile(userId);
+    }
+
+
+    @PutMapping("/{id}/follow")
+    public ResponseEntity<Void> follow(
+            @PathVariable("id") long targetUserId,
+            @AuthenticationPrincipal User currentUser) {
+        userService.follow(targetUserId, currentUser.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/followers")
+    public List<UserResponse> getFollowers(@PathVariable("id") long userId) {
+        return userService.getFollowers(userId);
+    }
+
+
+    @GetMapping("/{id}/following")
+    public List<UserResponse> getFollowing(@PathVariable("id") long userId) {
+        return userService.getFollowing(userId);
+    }
+
+    @DeleteMapping("/{id}/unfollow")
+    public ResponseEntity<Void> unfollow(
+            @PathVariable("id") long targetUserId,
+            @AuthenticationPrincipal User currentUser) {
+        userService.unfollow(targetUserId, currentUser.getId());
+        return ResponseEntity.noContent().build();
+    }
+
 }
