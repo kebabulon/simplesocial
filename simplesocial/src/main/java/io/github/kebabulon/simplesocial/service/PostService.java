@@ -1,46 +1,70 @@
 package io.github.kebabulon.simplesocial.service;
 
+import io.github.kebabulon.simplesocial.dto.PostResponse;
 import io.github.kebabulon.simplesocial.dto.UserResponse;
 import io.github.kebabulon.simplesocial.entity.Post;
+import io.github.kebabulon.simplesocial.entity.Tag;
 import io.github.kebabulon.simplesocial.entity.User;
+import io.github.kebabulon.simplesocial.mapper.PostMapper;
 import io.github.kebabulon.simplesocial.repository.PostRepository;
-import lombok.extern.slf4j.Slf4j;
+import io.github.kebabulon.simplesocial.repository.TagRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import lombok.*;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 
 @Service
-@Slf4j
 @RequiredArgsConstructor
 public class PostService {
     private final PostRepository postRepository;
     private final UserService userService;
+    private final TagRepository tagRepository;
+    private final PostMapper postMapper;
 
     @Transactional
-    public Post createPost(long userId, String title, String content) {
+    public PostResponse createPost(long userId, String title, String content, List<String> tagNames) {
         User user = userService.getUser(userId);
-        return postRepository.save(Post.create(user, title, content));
+        Post post = Post.create(user, title, content);
+        if (tagNames != null) {
+            post.replaceTags(resolveTags(tagNames));
+        }
+
+        Post savedPost = postRepository.save(post);
+        return postMapper.toResponse(savedPost);
     }
 
     @Transactional(readOnly = true)
-    public Post getPost(long postId){
-        return postRepository.findById(postId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
+    public Post getPost(long postId) {
+        return postRepository.findById(postId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
     }
 
     @Transactional(readOnly = true)
-    public Page<Post> getFeed(Pageable pageable) {
-        return postRepository.findAllByOrderByCreatedAtDesc(pageable);
+    public PostResponse getPostResponse(long postId) {
+        return postMapper.toResponse(getPost(postId));
     }
 
     @Transactional(readOnly = true)
-    public Page<Post> getFollowingFeed(long userId, Pageable pageable) {
+    public Page<PostResponse> getFeed(String tagName, Pageable pageable) {
+        Page<Post> posts = tagName == null
+                ? postRepository.findAllByOrderByCreatedAtDesc(pageable)
+                : postRepository.findAllByTags_NameOrderByCreatedAtDescIdDesc(
+                normalizeTagName(tagName), pageable);
+
+        return posts.map(postMapper::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PostResponse> getFollowingFeed(long userId, Pageable pageable) {
         User currentUser = userService.getUser(userId);
         List<Long> authorIds = new ArrayList<>();
 
@@ -52,29 +76,43 @@ public class PostService {
             return Page.empty(pageable);
         }
 
-        return postRepository.findAllByUser_IdInOrderByCreatedAtDesc(authorIds, pageable);
+        return postRepository.findAllByUser_IdInOrderByCreatedAtDesc(authorIds, pageable)
+                .map(postMapper::toResponse);
     }
 
     @Transactional(readOnly = true)
-    public Page<Post> getUserPosts(long userId, Pageable pageable){
-        return postRepository.findAllByUserIdOrderByCreatedAtDesc(userId,pageable);
+    public Page<PostResponse> getUserPosts(long userId, Pageable pageable) {
+        return postRepository.findAllByUserIdOrderByCreatedAtDesc(userId, pageable)
+                .map(postMapper::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PostResponse> getLikedPosts(long userId, Pageable pageable) {
+        return postRepository.findAllByLikedBy_IdOrderByCreatedAtDescIdDesc(userId, pageable)
+                .map(postMapper::toResponse);
     }
 
     @Transactional
-    public Post updatePost(long postId,long requesterId, String title, String content) {
+    public PostResponse updatePost(
+            long postId, long requesterId, String title, String content, List<String> tagNames) {
         Post post = getPost(postId);
         if (post.getUser().getId() != requesterId) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your post");
         }
+        if (tagNames != null) {
+            post.replaceTags(resolveTags(tagNames));
+        }
         post.update(title, content);
-        return post;
+
+        postRepository.flush();
+        return postMapper.toResponse(post);
     }
 
     @Transactional
-    public void deletePost(long postId,long requesterId){
+    public void deletePost(long postId, long requesterId) {
         Post post = getPost(postId);
         boolean isAuthor = post.getUser().getId() == requesterId;
-        if (!isAuthor && ! userService.getUser(requesterId).isPoweruser()) {
+        if (!isAuthor && !userService.getUser(requesterId).isPoweruser()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed");
         }
         postRepository.delete(post);
@@ -95,15 +133,46 @@ public class PostService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Post> getLikedPosts(long userId, Pageable pageable) {
-        return postRepository.findAllByLikedBy_IdOrderByCreatedAtDescIdDesc(userId, pageable);
-    }
-
-    @Transactional(readOnly = true)
     public List<UserResponse> getPostLikes(long postId) {
         return getPost(postId).getLikedBy().stream()
                 .map(user -> new UserResponse(user.getId(), user.getUsername()))
                 .toList();
     }
 
+    private List<Tag> resolveTags(List<String> tagNames) {
+        if (tagNames.isEmpty()) {
+            return List.of();
+        }
+
+        Set<String> names = new TreeSet<>();
+        for (String tagName : tagNames) {
+            names.add(normalizeTagName(tagName));
+        }
+
+        List<Tag> existingTags = tagRepository.findAllByNameIn(names);
+        if (existingTags.size() == names.size()) {
+            return existingTags;
+        }
+
+        Set<String> missingNames = new TreeSet<>(names);
+        for (Tag tag : existingTags) {
+            missingNames.remove(tag.getName());
+        }
+        for (String missingName : missingNames) {
+            tagRepository.upsertByName(missingName);
+        }
+        return tagRepository.findAllByNameIn(names);
+    }
+
+    private String normalizeTagName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tag name must not be blank");
+        }
+
+        String normalized = name.strip().toLowerCase(Locale.ROOT);
+        if (normalized.length() > Tag.MAX_NAME_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tag name is too long");
+        }
+        return normalized;
+    }
 }

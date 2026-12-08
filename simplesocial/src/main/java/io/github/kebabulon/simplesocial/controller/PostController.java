@@ -30,20 +30,22 @@ public class PostController {
 
     @PostMapping
     public ResponseEntity<PostResponse> createPost(@Valid @RequestBody PostRequest request) {
-        PostResponse response = postMapper.toResponse(postService.createPost(request.userId(), request.title(), request.content()));
+        PostResponse response = postService.createPost(
+                request.userId(), request.title(), request.content(), request.tags());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<PostResponse> getPost(@PathVariable long id) {
-        return ResponseEntity.ok(postMapper.toResponse(postService.getPost(id)));
+        return ResponseEntity.ok(postService.getPostResponse(id));
     }
 
     @GetMapping
     public ResponseEntity<PagedModel<PostResponse>> getGlobalFeed(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        Page<PostResponse> posts = postService.getFeed(pageOf(page, size)).map(postMapper::toResponse);
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String tag) {
+        Page<PostResponse> posts = postService.getFeed(tag, pageOf(page, size));
         return ResponseEntity.ok(new PagedModel<>(posts));
     }
 
@@ -52,7 +54,7 @@ public class PostController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @AuthenticationPrincipal User currentUser) {
-        Page<PostResponse> posts = postService.getFollowingFeed(currentUser.getId(), pageOf(page, size)).map(postMapper::toResponse);
+        Page<PostResponse> posts = postService.getFollowingFeed(currentUser.getId(), pageOf(page, size));
         return ResponseEntity.ok(new PagedModel<>(posts));
     }
 
@@ -61,7 +63,7 @@ public class PostController {
             @PathVariable long userId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        var posts = postService.getUserPosts(userId, pageOf(page, size)).map(postMapper::toResponse);
+        Page<PostResponse> posts = postService.getUserPosts(userId, pageOf(page, size));
         return ResponseEntity.ok(new PagedModel<>(posts));
     }
 
@@ -69,8 +71,7 @@ public class PostController {
     public ResponseEntity<PostResponse> updatePost(
             @PathVariable long id,
             @Valid @RequestBody PostRequest request) {
-        PostResponse response = postMapper.toResponse(
-                postService.updatePost(id, request.userId(), request.title(), request.content()));
+        PostResponse response = postService.updatePost(id, request.userId(), request.title(), request.content(), request.tags());
         return ResponseEntity.ok(response);
     }
 
@@ -101,10 +102,7 @@ public class PostController {
             @AuthenticationPrincipal User currentUser,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        Page<PostResponse> posts = postService
-                .getLikedPosts(currentUser.getId(), pageOf(page, size))
-                .map(postMapper::toResponse);
-
+        Page<PostResponse> posts = postService.getLikedPosts(currentUser.getId(), pageOf(page, size));
         return ResponseEntity.ok(new PagedModel<>(posts));
     }
 

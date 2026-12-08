@@ -5,9 +5,11 @@ import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -49,6 +51,16 @@ public class Post {
     @ManyToMany(mappedBy = "likedPosts")
     private Set<User> likedBy = new HashSet<>();
 
+    @Builder.Default
+    @BatchSize(size = 100)
+    @ManyToMany
+    @JoinTable(
+            name = "post_tags",
+            joinColumns = @JoinColumn(name = "post_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id")
+    )
+    private Set<Tag> tags = new HashSet<>();
+
     public static Post create(User user, String title,String content){
         Objects.requireNonNull(user);
         Objects.requireNonNull(title);
@@ -64,5 +76,10 @@ public class Post {
     public void update(String title, String content) {
         this.title = Objects.requireNonNull(title);
         this.content = Objects.requireNonNull(content);
+    }
+
+    public void replaceTags(Collection<Tag> tags) {
+        this.tags.clear();
+        this.tags.addAll(tags);
     }
 }

@@ -14,11 +14,14 @@ import java.util.Optional;
 public interface PostRepository extends JpaRepository<Post, Long> {
 
     @Override
-    @EntityGraph(attributePaths = "user")
+    @EntityGraph(attributePaths = {"user", "tags"})
     Optional<Post> findById(Long id);
 
     @EntityGraph(attributePaths = "user")
     Page<Post> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+    @EntityGraph(attributePaths = "user")
+    Page<Post> findAllByTags_NameOrderByCreatedAtDescIdDesc(String tagName, Pageable pageable);
 
     @EntityGraph(attributePaths = "user")
     Page<Post> findAllByUser_IdInOrderByCreatedAtDesc(List<Long> authorIds, Pageable pageable);

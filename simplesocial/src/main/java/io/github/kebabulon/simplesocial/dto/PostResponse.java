@@ -1,5 +1,6 @@
 package io.github.kebabulon.simplesocial.dto;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 public record PostResponse(
         long id,
@@ -8,6 +9,7 @@ public record PostResponse(
         String title,
         String content,
         OffsetDateTime createdAt,
-        OffsetDateTime updatedAt) {
+        OffsetDateTime updatedAt,
+        List<String> tags) {
 }
 
