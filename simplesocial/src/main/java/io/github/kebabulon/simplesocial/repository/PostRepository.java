@@ -2,10 +2,12 @@ package io.github.kebabulon.simplesocial.repository;
 
 import io.github.kebabulon.simplesocial.entity.Post;
 import io.github.kebabulon.simplesocial.entity.PostStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -33,6 +35,10 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @Query("select p from Post p where p.id = :postId and " + VISIBLE)
     Optional<Post> findVisiblePost(long postId, long viewerId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Post p where p.id = :postId and " + VISIBLE)
+    Optional<Post> findVisiblePostForUpdate(long postId, long viewerId);
+
     @EntityGraph(attributePaths = "user")
     @Query("select p from Post p where " + PUBLISHED + """
             and (:tag is null or exists (select t.id from p.tags t where t.name = :tag))
@@ -55,6 +61,13 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @EntityGraph(attributePaths = "user")
     @Query("select p from Post p join p.favoritedBy u where u.id = :viewerId and " + PUBLISHED + NEWEST)
     Page<Post> getFavorites(long viewerId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "user")
+    @Query("select p from Post p where " + PUBLISHED + """
+            and exists (select f.id from FavoriteFolder f join f.posts saved
+                        where f.id = :folderId and f.user.id = :viewerId and saved.id = p.id)
+            """ + NEWEST)
+    Page<Post> getFolderPosts(long folderId, long viewerId, Pageable pageable);
 
     @EntityGraph(attributePaths = "user")
     Page<Post> findAllByUserIdAndStatusOrderByUpdatedAtDescIdDesc(

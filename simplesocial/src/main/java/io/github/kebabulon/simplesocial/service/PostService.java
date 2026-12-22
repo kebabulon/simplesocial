@@ -8,6 +8,7 @@ import io.github.kebabulon.simplesocial.entity.PostVisibility;
 import io.github.kebabulon.simplesocial.entity.Tag;
 import io.github.kebabulon.simplesocial.entity.User;
 import io.github.kebabulon.simplesocial.mapper.PostMapper;
+import io.github.kebabulon.simplesocial.repository.FavoriteFolderRepository;
 import io.github.kebabulon.simplesocial.repository.PostRepository;
 import io.github.kebabulon.simplesocial.repository.TagRepository;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class PostService {
     private final UserService userService;
     private final TagRepository tagRepository;
     private final PostMapper postMapper;
+    private final FavoriteFolderRepository folderRepository;
 
     @Transactional
     public PostResponse createPost(long userId, String title, String content,
@@ -64,7 +66,15 @@ public class PostService {
     }
 
     private Post getPublishedPost(long postId, long currentUserId) {
-        Post post = getVisiblePost(postId, currentUserId);
+        return requirePublished(getVisiblePost(postId, currentUserId));
+    }
+
+    private Post getVisiblePostForUpdate(long postId, long currentUserId) {
+        return postRepository.findVisiblePostForUpdate(postId, currentUserId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
+    }
+
+    private Post requirePublished(Post post) {
         if (!post.isPublished()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found");
         }
@@ -163,12 +173,13 @@ public class PostService {
 
     @Transactional
     public void deletePost(long postId, long requesterId) {
-        Post post = getVisiblePost(postId, requesterId);
+        Post post = getVisiblePostForUpdate(postId, requesterId);
         boolean isAuthor = post.getUser().getId() == requesterId;
         if (!isAuthor && !userService.getUser(requesterId).isPoweruser()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed");
         }
         postRepository.deleteLikes(postId);
+        folderRepository.removePostFromAllFolders(postId);
         postRepository.delete(post);
     }
 
@@ -195,15 +206,21 @@ public class PostService {
 
     @Transactional
     public void addToFavorites(long postId, long currentUserId) {
-        Post post = getPublishedPost(postId, currentUserId);
+        saveFavorite(postId, currentUserId);
+    }
+
+    Post saveFavorite(long postId, long currentUserId) {
+        Post post = requirePublished(getVisiblePostForUpdate(postId, currentUserId));
         User currentUser = userService.getUser(currentUserId);
         post.addToFavorites(currentUser);
+        return post;
     }
 
     @Transactional
     public void removeFromFavorites(long postId, long currentUserId) {
-        Post post = getPublishedPost(postId, currentUserId);
+        Post post = requirePublished(getVisiblePostForUpdate(postId, currentUserId));
         User currentUser = userService.getUser(currentUserId);
+        folderRepository.removePostFromUserFolders(postId, currentUserId);
         post.removeFromFavorites(currentUser);
     }
 
