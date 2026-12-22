@@ -4,7 +4,7 @@ import io.github.kebabulon.simplesocial.entity.User;
 import lombok.RequiredArgsConstructor;
 import io.github.kebabulon.simplesocial.dto.PostRequest;
 import io.github.kebabulon.simplesocial.dto.PostResponse;
-import io.github.kebabulon.simplesocial.mapper.PostMapper;
+import io.github.kebabulon.simplesocial.dto.DraftRequest;
 import io.github.kebabulon.simplesocial.service.PostService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
@@ -25,27 +25,55 @@ public class PostController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final PostService postService;
-    private final PostMapper postMapper;
 
 
     @PostMapping
-    public ResponseEntity<PostResponse> createPost(@Valid @RequestBody PostRequest request) {
+    public ResponseEntity<PostResponse> createPost(
+            @Valid @RequestBody PostRequest request,
+            @AuthenticationPrincipal User currentUser) {
         PostResponse response = postService.createPost(
-                request.userId(), request.title(), request.content(), request.tags());
+                currentUser.getId(), request.title(), request.content(), request.tags());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @PostMapping("/drafts")
+    public ResponseEntity<PostResponse> createDraft(
+            @Valid @RequestBody DraftRequest request,
+            @AuthenticationPrincipal User currentUser) {
+        PostResponse response = postService.createDraft(
+                currentUser.getId(), request.title(), request.content(), request.tags());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PutMapping("/{id}/publish")
+    public ResponseEntity<PostResponse> publishDraft(
+            @PathVariable long id,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(postService.publishDraft(id, currentUser.getId()));
+    }
+
     @GetMapping("/{id}")
-    public ResponseEntity<PostResponse> getPost(@PathVariable long id) {
-        return ResponseEntity.ok(postService.getPostResponse(id));
+    public ResponseEntity<PostResponse> getPost(
+            @PathVariable long id,
+            @AuthenticationPrincipal User currentUser) {
+        return ResponseEntity.ok(postService.getPostResponse(id, currentUser.getId()));
     }
 
     @GetMapping
     public ResponseEntity<PagedModel<PostResponse>> getGlobalFeed(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(required = false) String tag) {
-        Page<PostResponse> posts = postService.getFeed(tag, pageOf(page, size));
+            @RequestParam(required = false) String tag,
+            @RequestParam(required = false) String q) {
+        PageRequest pageable = pageOf(page, size);
+        Page<PostResponse> posts;
+
+        if (q == null || q.isBlank()) {
+            posts = postService.getFeed(tag, pageable);
+        } else {
+            posts = postService.searchPosts(q, tag, pageable);
+        }
+
         return ResponseEntity.ok(new PagedModel<>(posts));
     }
 
@@ -70,8 +98,9 @@ public class PostController {
     @PutMapping("/{id}")
     public ResponseEntity<PostResponse> updatePost(
             @PathVariable long id,
-            @Valid @RequestBody PostRequest request) {
-        PostResponse response = postService.updatePost(id, request.userId(), request.title(), request.content(), request.tags());
+            @Valid @RequestBody DraftRequest request,
+            @AuthenticationPrincipal User currentUser) {
+        PostResponse response = postService.updatePost(id, currentUser.getId(), request.title(), request.content(), request.tags());
         return ResponseEntity.ok(response);
     }
 
@@ -106,9 +135,43 @@ public class PostController {
         return ResponseEntity.ok(new PagedModel<>(posts));
     }
 
+    @GetMapping("/drafts")
+    public ResponseEntity<PagedModel<PostResponse>> getDrafts(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Page<PostResponse> posts = postService.getDrafts(currentUser.getId(), pageOf(page, size));
+        return ResponseEntity.ok(new PagedModel<>(posts));
+    }
+
+    @GetMapping("/favorites")
+    public ResponseEntity<PagedModel<PostResponse>> getFavorites(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Page<PostResponse> posts = postService.getFavorites(currentUser.getId(), pageOf(page, size));
+        return ResponseEntity.ok(new PagedModel<>(posts));
+    }
+
+    @PutMapping("/{id}/favorite")
+    public ResponseEntity<Void> addToFavorites(
+            @PathVariable("id") long postId,
+            @AuthenticationPrincipal User currentUser) {
+        postService.addToFavorites(postId, currentUser.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}/favorite")
+    public ResponseEntity<Void> removeFromFavorites(
+            @PathVariable("id") long postId,
+            @AuthenticationPrincipal User currentUser) {
+        postService.removeFromFavorites(postId, currentUser.getId());
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deletePost(@PathVariable long id, @RequestParam long userId) {
-        postService.deletePost(id, userId);
+    public ResponseEntity<Void> deletePost(@PathVariable long id, @AuthenticationPrincipal User currentUser) {
+        postService.deletePost(id, currentUser.getId());
         return ResponseEntity.noContent().build();
     }
 

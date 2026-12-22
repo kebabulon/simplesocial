@@ -34,6 +34,16 @@ public class PostService {
     public PostResponse createPost(long userId, String title, String content, List<String> tagNames) {
         User user = userService.getUser(userId);
         Post post = Post.create(user, title, content);
+        return savePost(post, tagNames);
+    }
+
+    @Transactional
+    public PostResponse createDraft(long userId, String title, String content, List<String> tagNames) {
+        User user = userService.getUser(userId);
+        return savePost(Post.createDraft(user, title, content), tagNames);
+    }
+
+    private PostResponse savePost(Post post, List<String> tagNames) {
         if (tagNames != null) {
             post.replaceTags(resolveTags(tagNames));
         }
@@ -42,22 +52,65 @@ public class PostService {
         return postMapper.toResponse(savedPost);
     }
 
-    @Transactional(readOnly = true)
-    public Post getPost(long postId) {
+    private Post getPost(long postId) {
         return postRepository.findById(postId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
     }
 
+    private Post getVisiblePost(long postId, long currentUserId) {
+        Post post = getPost(postId);
+        if (post.isDraft() && post.getUser().getId() != currentUserId) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found");
+        }
+        return post;
+    }
+
+    private Post getPublishedPost(long postId) {
+        Post post = getPost(postId);
+        if (post.isDraft()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found");
+        }
+        return post;
+    }
+
     @Transactional(readOnly = true)
-    public PostResponse getPostResponse(long postId) {
-        return postMapper.toResponse(getPost(postId));
+    public PostResponse getPostResponse(long postId, long currentUserId) {
+        return postMapper.toResponse(getVisiblePost(postId, currentUserId));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PostResponse> getDrafts(long userId, Pageable pageable) {
+        return postRepository.findAllByDraftTrueAndUserIdOrderByUpdatedAtDescIdDesc(userId, pageable)
+                .map(postMapper::toResponse);
+    }
+
+    @Transactional
+    public PostResponse publishDraft(long postId, long currentUserId) {
+        Post post = getVisiblePost(postId, currentUserId);
+        if (post.getUser().getId() != currentUserId) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your post");
+        }
+        if (!post.isDraft()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Post is already published");
+        }
+
+        validatePublishedPost(post.getTitle(), post.getContent());
+        post.publish();
+        postRepository.flush();
+        return postMapper.toResponse(post);
+    }
+
+    private void validatePublishedPost(String title, String content) {
+        if (title == null || title.isBlank() || content == null || content.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title and content are required");
+        }
     }
 
     @Transactional(readOnly = true)
     public Page<PostResponse> getFeed(String tagName, Pageable pageable) {
         Page<Post> posts = tagName == null
-                ? postRepository.findAllByOrderByCreatedAtDesc(pageable)
-                : postRepository.findAllByTags_NameOrderByCreatedAtDescIdDesc(
+                ? postRepository.findAllByDraftFalseOrderByCreatedAtDesc(pageable)
+                : postRepository.findAllByDraftFalseAndTags_NameOrderByCreatedAtDescIdDesc(
                 normalizeTagName(tagName), pageable);
 
         return posts.map(postMapper::toResponse);
@@ -76,31 +129,51 @@ public class PostService {
             return Page.empty(pageable);
         }
 
-        return postRepository.findAllByUser_IdInOrderByCreatedAtDesc(authorIds, pageable)
+        return postRepository.findAllByDraftFalseAndUser_IdInOrderByCreatedAtDesc(authorIds, pageable)
                 .map(postMapper::toResponse);
     }
 
     @Transactional(readOnly = true)
     public Page<PostResponse> getUserPosts(long userId, Pageable pageable) {
-        return postRepository.findAllByUserIdOrderByCreatedAtDesc(userId, pageable)
+        return postRepository.findAllByDraftFalseAndUserIdOrderByCreatedAtDesc(userId, pageable)
                 .map(postMapper::toResponse);
     }
 
     @Transactional(readOnly = true)
     public Page<PostResponse> getLikedPosts(long userId, Pageable pageable) {
-        return postRepository.findAllByLikedBy_IdOrderByCreatedAtDescIdDesc(userId, pageable)
+        return postRepository.findAllByDraftFalseAndLikedBy_IdOrderByCreatedAtDescIdDesc(userId, pageable)
                 .map(postMapper::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PostResponse> searchPosts(String query, String tag, Pageable pageable) {
+        String title = query.strip();
+
+        Page<Post> posts = tag == null ? postRepository.findAllByDraftFalseAndTitleContainingIgnoreCaseOrderByCreatedAtDescIdDesc(title, pageable)
+                : postRepository.findAllByDraftFalseAndTitleContainingIgnoreCaseAndTags_NameOrderByCreatedAtDescIdDesc(title, normalizeTagName(tag), pageable);
+
+        return posts.map(postMapper::toResponse);
     }
 
     @Transactional
     public PostResponse updatePost(
             long postId, long requesterId, String title, String content, List<String> tagNames) {
-        Post post = getPost(postId);
+        Post post = getVisiblePost(postId, requesterId);
         if (post.getUser().getId() != requesterId) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your post");
         }
         if (tagNames != null) {
             post.replaceTags(resolveTags(tagNames));
+        }
+        if (post.isDraft()) {
+            if (title == null) {
+                title = post.getTitle();
+            }
+            if (content == null) {
+                content = post.getContent();
+            }
+        } else {
+            validatePublishedPost(title, content);
         }
         post.update(title, content);
 
@@ -110,7 +183,7 @@ public class PostService {
 
     @Transactional
     public void deletePost(long postId, long requesterId) {
-        Post post = getPost(postId);
+        Post post = getVisiblePost(postId, requesterId);
         boolean isAuthor = post.getUser().getId() == requesterId;
         if (!isAuthor && !userService.getUser(requesterId).isPoweruser()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed");
@@ -120,23 +193,43 @@ public class PostService {
 
     @Transactional
     public void like(long postId, long currentUserId) {
-        Post post = getPost(postId);
+        Post post = getPublishedPost(postId);
         User currentUser = userService.getUser(currentUserId);
         currentUser.like(post);
     }
 
     @Transactional
     public void unlike(long postId, long currentUserId) {
-        Post post = getPost(postId);
+        Post post = getPublishedPost(postId);
         User currentUser = userService.getUser(currentUserId);
         currentUser.unlike(post);
     }
 
     @Transactional(readOnly = true)
     public List<UserResponse> getPostLikes(long postId) {
-        return getPost(postId).getLikedBy().stream()
+        return getPublishedPost(postId).getLikedBy().stream()
                 .map(user -> new UserResponse(user.getId(), user.getUsername()))
                 .toList();
+    }
+
+    @Transactional
+    public void addToFavorites(long postId, long currentUserId) {
+        Post post = getPublishedPost(postId);
+        User currentUser = userService.getUser(currentUserId);
+        post.addToFavorites(currentUser);
+    }
+
+    @Transactional
+    public void removeFromFavorites(long postId, long currentUserId) {
+        Post post = getPublishedPost(postId);
+        User currentUser = userService.getUser(currentUserId);
+        post.removeFromFavorites(currentUser);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PostResponse> getFavorites(long userId, Pageable pageable) {
+        return postRepository.findAllByDraftFalseAndFavoritedBy_IdOrderByCreatedAtDescIdDesc(userId, pageable)
+                .map(postMapper::toResponse);
     }
 
     private List<Tag> resolveTags(List<String> tagNames) {

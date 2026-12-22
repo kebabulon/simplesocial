@@ -31,6 +31,12 @@ public class User
     @Column(nullable = false)
 	private Boolean moderator = false;
 
+    @Column(name = "display_name", length = 60)
+    private String displayName;
+
+    @Column(name = "bio", length = 500)
+    private String bio;
+
     @ManyToMany
     @JoinTable(
             name = "follows",
@@ -82,6 +88,7 @@ public class User
     public void setModerator(boolean moderator) {
         this.moderator = moderator;
     }
+
     public Set<User> getFollowers(){
         return followers;
     }
@@ -99,10 +106,24 @@ public class User
     public boolean unfollow(User targetUser) {
         return following.remove(targetUser);
     }
+
     public void like(Post post){
         likedPosts.add(post);
     }
     public boolean unlike(Post post){
         return likedPosts.remove(post);
+    }
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public String getBio() {
+        return bio;
+    }
+
+    public void updateProfile(String displayName, String bio) {
+        this.displayName = displayName;
+        this.bio = bio;
     }
 }

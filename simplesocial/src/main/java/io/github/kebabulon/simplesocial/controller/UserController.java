@@ -1,8 +1,10 @@
 package io.github.kebabulon.simplesocial.controller;
 
+import io.github.kebabulon.simplesocial.dto.UpdateProfileRequest;
 import io.github.kebabulon.simplesocial.dto.UserResponse;
 import io.github.kebabulon.simplesocial.entity.User;
 import io.github.kebabulon.simplesocial.service.UserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,6 +23,13 @@ public class UserController {
         return userService.getProfile(userId);
     }
 
+    @PutMapping("/me/profile")
+    public ResponseEntity<UserResponse> updateProfile(
+            @Valid @RequestBody UpdateProfileRequest request,
+            @AuthenticationPrincipal User currentUser) {
+        UserResponse response = userService.updateProfile(currentUser.getId(), request);
+        return ResponseEntity.ok(response);
+    }
 
     @PutMapping("/{id}/follow")
     public ResponseEntity<Void> follow(

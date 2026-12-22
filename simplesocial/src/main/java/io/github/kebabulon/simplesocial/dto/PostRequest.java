@@ -12,7 +12,7 @@ public record PostRequest(
         @NotBlank
         @Size(max = 500)
         String content,
-        long userId,
+        Long userId,
         List<String> tags
 ) {
 }

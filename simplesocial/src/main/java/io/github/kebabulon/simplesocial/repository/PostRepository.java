@@ -18,17 +18,33 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     Optional<Post> findById(Long id);
 
     @EntityGraph(attributePaths = "user")
-    Page<Post> findAllByOrderByCreatedAtDesc(Pageable pageable);
+    Page<Post> findAllByDraftFalseOrderByCreatedAtDesc(Pageable pageable);
 
     @EntityGraph(attributePaths = "user")
-    Page<Post> findAllByTags_NameOrderByCreatedAtDescIdDesc(String tagName, Pageable pageable);
+    Page<Post> findAllByDraftFalseAndTags_NameOrderByCreatedAtDescIdDesc(String tagName, Pageable pageable);
 
     @EntityGraph(attributePaths = "user")
-    Page<Post> findAllByUser_IdInOrderByCreatedAtDesc(List<Long> authorIds, Pageable pageable);
+    Page<Post> findAllByDraftFalseAndUser_IdInOrderByCreatedAtDesc(List<Long> authorIds, Pageable pageable);
 
     @EntityGraph(attributePaths = "user")
-    Page<Post> findAllByLikedBy_IdOrderByCreatedAtDescIdDesc(long userId, Pageable pageable);
+    Page<Post> findAllByDraftFalseAndLikedBy_IdOrderByCreatedAtDescIdDesc(long userId, Pageable pageable);
 
     @EntityGraph(attributePaths = "user")
-    Page<Post> findAllByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
+    Page<Post> findAllByDraftFalseAndUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "user")
+    Page<Post> findAllByDraftTrueAndUserIdOrderByUpdatedAtDescIdDesc(long userId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "user")
+    Page<Post> findAllByDraftFalseAndFavoritedBy_IdOrderByCreatedAtDescIdDesc(long userId, Pageable pageable);
+
+    boolean existsBySeries_IdAndSeriesPositionAndIdNot(long seriesId, int seriesPosition, long postId);
+
+    List<Post> findAllByDraftFalseAndSeries_IdOrderBySeriesPositionAsc(long seriesId);
+
+    @EntityGraph(attributePaths = "user")
+    Page<Post> findAllByDraftFalseAndTitleContainingIgnoreCaseOrderByCreatedAtDescIdDesc(String title, Pageable pageable);
+
+    @EntityGraph(attributePaths = "user")
+    Page<Post> findAllByDraftFalseAndTitleContainingIgnoreCaseAndTags_NameOrderByCreatedAtDescIdDesc(String title, String tagName, Pageable pageable);
 }

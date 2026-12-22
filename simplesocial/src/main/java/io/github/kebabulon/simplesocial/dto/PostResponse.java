@@ -10,6 +10,7 @@ public record PostResponse(
         String content,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
-        List<String> tags) {
+        List<String> tags,
+        boolean draft) {
 }
 

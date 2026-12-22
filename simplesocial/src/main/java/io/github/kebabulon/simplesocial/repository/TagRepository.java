@@ -13,9 +13,7 @@ public interface TagRepository extends JpaRepository<Tag, Long> {
 
     @Modifying
     @Query(value = """
-        INSERT INTO tags (name)
-        VALUES (:name)
-        ON CONFLICT (name) DO NOTHING
+        MERGE INTO tags (name) KEY (name) VALUES (:name)
         """, nativeQuery = true)
     void upsertByName(String name);
 }
