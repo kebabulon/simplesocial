@@ -10,6 +10,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.util.Objects;
+
 @Entity
 @Table(name = "tags")
 @Getter
@@ -23,4 +25,8 @@ public class Tag {
 
     @Column(nullable = false, unique = true, length = MAX_NAME_LENGTH)
     private String name;
+
+    public Tag(String name) {
+        this.name = Objects.requireNonNull(name);
+    }
 }

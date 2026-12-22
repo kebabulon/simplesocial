@@ -1,6 +1,7 @@
 package io.github.kebabulon.simplesocial.service;
 
 import io.github.kebabulon.simplesocial.entity.User;
+import io.github.kebabulon.simplesocial.mapper.UserMapper;
 import io.github.kebabulon.simplesocial.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -15,7 +16,8 @@ import static org.mockito.Mockito.*;
 
 class UserServiceTest {
     private final UserRepository users = mock(UserRepository.class);
-    private final UserService service = new UserService(users, mock(PasswordEncoder.class));
+    private final UserMapper userMapper = mock(UserMapper.class);
+    private final UserService service = new UserService(users, mock(PasswordEncoder.class), userMapper);
     private final User reader = new User("reader", "password");
     private final User author = new User("author", "password");
 

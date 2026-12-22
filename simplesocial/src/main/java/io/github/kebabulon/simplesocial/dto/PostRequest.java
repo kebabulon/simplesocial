@@ -1,5 +1,6 @@
 package io.github.kebabulon.simplesocial.dto;
 
+import io.github.kebabulon.simplesocial.entity.PostVisibility;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -12,7 +13,7 @@ public record PostRequest(
         @NotBlank
         @Size(max = 500)
         String content,
-        long userId,
-        List<String> tags
-) {
+        Long userId,
+        List<String> tags,
+        PostVisibility visibility) {
 }
