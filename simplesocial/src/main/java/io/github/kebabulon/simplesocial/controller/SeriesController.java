@@ -27,8 +27,10 @@ public class SeriesController {
     }
 
     @GetMapping("/{seriesId}")
-    public SeriesDetailsResponse getSeries(@PathVariable("seriesId") long seriesId) {
-        return seriesService.getSeriesDetails(seriesId);
+    public SeriesDetailsResponse getSeries(
+            @PathVariable("seriesId") long seriesId,
+            @AuthenticationPrincipal User currentUser) {
+        return seriesService.getSeriesDetails(seriesId, currentUser.getId());
     }
 
     @GetMapping("/user/{authorId}")

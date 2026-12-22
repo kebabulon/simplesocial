@@ -1,5 +1,6 @@
 package io.github.kebabulon.simplesocial.controller;
 import io.github.kebabulon.simplesocial.dto.UserResponse;
+import io.github.kebabulon.simplesocial.entity.Post;
 import io.github.kebabulon.simplesocial.entity.User;
 import lombok.RequiredArgsConstructor;
 import io.github.kebabulon.simplesocial.dto.PostRequest;
@@ -32,7 +33,7 @@ public class PostController {
             @Valid @RequestBody PostRequest request,
             @AuthenticationPrincipal User currentUser) {
         PostResponse response = postService.createPost(
-                currentUser.getId(), request.title(), request.content(), request.tags());
+                currentUser.getId(), request.title(), request.content(), request.tags(), request.visibility());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -41,7 +42,7 @@ public class PostController {
             @Valid @RequestBody DraftRequest request,
             @AuthenticationPrincipal User currentUser) {
         PostResponse response = postService.createDraft(
-                currentUser.getId(), request.title(), request.content(), request.tags());
+                currentUser.getId(), request.title(), request.content(), request.tags(), request.visibility());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
@@ -64,16 +65,9 @@ public class PostController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String tag,
-            @RequestParam(required = false) String q) {
-        PageRequest pageable = pageOf(page, size);
-        Page<PostResponse> posts;
-
-        if (q == null || q.isBlank()) {
-            posts = postService.getFeed(tag, pageable);
-        } else {
-            posts = postService.searchPosts(q, tag, pageable);
-        }
-
+            @RequestParam(required = false) String q,
+            @AuthenticationPrincipal User currentUser) {
+        Page<PostResponse> posts = postService.getFeed(currentUser.getId(), tag, q, pageOf(page, size));
         return ResponseEntity.ok(new PagedModel<>(posts));
     }
 
@@ -90,8 +84,9 @@ public class PostController {
     public ResponseEntity<PagedModel<PostResponse>> getUserPosts(
             @PathVariable long userId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        Page<PostResponse> posts = postService.getUserPosts(userId, pageOf(page, size));
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal User currentUser) {
+        Page<PostResponse> posts = postService.getUserPosts(userId, currentUser.getId(), pageOf(page, size));
         return ResponseEntity.ok(new PagedModel<>(posts));
     }
 
@@ -100,7 +95,8 @@ public class PostController {
             @PathVariable long id,
             @Valid @RequestBody DraftRequest request,
             @AuthenticationPrincipal User currentUser) {
-        PostResponse response = postService.updatePost(id, currentUser.getId(), request.title(), request.content(), request.tags());
+        PostResponse response = postService.updatePost(
+                id, currentUser.getId(), request.title(), request.content(), request.tags(), request.visibility());
         return ResponseEntity.ok(response);
     }
 
@@ -122,8 +118,10 @@ public class PostController {
     }
 
     @GetMapping("/{id}/likes")
-    public List<UserResponse> getPostLikes(@PathVariable("id") long postId) {
-        return postService.getPostLikes(postId);
+    public List<UserResponse> getPostLikes(
+            @PathVariable("id") long postId,
+            @AuthenticationPrincipal User currentUser) {
+        return postService.getPostLikes(postId, currentUser.getId());
     }
 
     @GetMapping("/liked")
@@ -169,10 +167,45 @@ public class PostController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/archive")
+    public ResponseEntity<PagedModel<PostResponse>> getArchivedPosts(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Page<PostResponse> posts = postService.getArchivedPosts(currentUser.getId(), pageOf(page, size));
+        return ResponseEntity.ok(new PagedModel<>(posts));
+    }
+
+    @PutMapping("/{id}/archive")
+    public ResponseEntity<Void> archivePost(
+            @PathVariable long id,
+            @AuthenticationPrincipal User currentUser) {
+        postService.archivePost(id, currentUser.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/restore")
+    public ResponseEntity<Void> restorePost(
+            @PathVariable long id,
+            @AuthenticationPrincipal User currentUser) {
+        postService.restorePost(id, currentUser.getId());
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deletePost(@PathVariable long id, @AuthenticationPrincipal User currentUser) {
         postService.deletePost(id, currentUser.getId());
         return ResponseEntity.noContent().build();
+    }
+
+    @ExceptionHandler(Post.InvalidStatusException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public void invalidStatus() {
+    }
+
+    @ExceptionHandler(Post.InvalidContentException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public void invalidContent() {
     }
 
     private PageRequest pageOf(int page, int size) {

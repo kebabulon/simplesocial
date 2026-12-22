@@ -32,8 +32,15 @@ public class Post {
     @Column(name = "content", nullable = false, length = 500)
     private String content;
 
-    @Column(name = "draft", nullable = false, columnDefinition = "boolean default false")
-    private boolean draft;
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'PUBLISHED'")
+    private PostStatus status = PostStatus.PUBLISHED;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'PUBLIC'")
+    private PostVisibility visibility = PostVisibility.PUBLIC;
 
     @Builder.Default
     @ManyToMany
@@ -79,26 +86,74 @@ public class Post {
     @Column(name = "series_position")
     private Integer seriesPosition;
 
-    public static Post create(User user, String title,String content){
-        Objects.requireNonNull(user);
-        Objects.requireNonNull(title);
-        Objects.requireNonNull(content);
-
+    public static Post create(User user, String title, String content) {
+        validateContent(title, content);
         return Post.builder()
-            .user(user)
-            .title(title)
-            .content(content)
-            .build();
+                .user(Objects.requireNonNull(user))
+                .title(title)
+                .content(content)
+                .build();
     }
 
     public static Post createDraft(User user, String title, String content) {
-        Post post = create(user, Objects.requireNonNullElse(title, ""), Objects.requireNonNullElse(content, ""));
-        post.draft = true;
-        return post;
+        return Post.builder()
+                .user(Objects.requireNonNull(user))
+                .title(Objects.requireNonNullElse(title, ""))
+                .content(Objects.requireNonNullElse(content, ""))
+                .status(PostStatus.DRAFT)
+                .build();
+    }
+
+    public boolean isDraft() {
+        return status == PostStatus.DRAFT;
+    }
+
+    public boolean isPublished() {
+        return status == PostStatus.PUBLISHED;
+    }
+
+    public void changeVisibility(PostVisibility visibility) {
+        this.visibility = Objects.requireNonNull(visibility);
     }
 
     public void publish() {
-        this.draft = false;
+        requireStatus(PostStatus.DRAFT);
+        validateContent(title, content);
+        status = PostStatus.PUBLISHED;
+    }
+
+    public void archive() {
+        requireStatus(PostStatus.PUBLISHED);
+        status = PostStatus.ARCHIVED;
+    }
+
+    public void restore() {
+        requireStatus(PostStatus.ARCHIVED);
+        status = PostStatus.PUBLISHED;
+    }
+
+    private void requireStatus(PostStatus expected) {
+        if (status != expected) {
+            throw new InvalidStatusException("Expected " + expected + ", got " + status);
+        }
+    }
+
+    private static void validateContent(String title, String content) {
+        if (title == null || title.isBlank() || content == null || content.isBlank()) {
+            throw new InvalidContentException("Title and content are required");
+        }
+    }
+
+    public static class InvalidStatusException extends IllegalStateException {
+        public InvalidStatusException(String message) {
+            super(message);
+        }
+    }
+
+    public static class InvalidContentException extends IllegalArgumentException {
+        public InvalidContentException(String message) {
+            super(message);
+        }
     }
 
     public void addToFavorites(User user) {
@@ -110,8 +165,11 @@ public class Post {
     }
 
     public void update(String title, String content) {
-        this.title = Objects.requireNonNull(title);
-        this.content = Objects.requireNonNull(content);
+        if (!isDraft()) {
+            validateContent(title, content);
+        }
+        this.title = Objects.requireNonNullElse(title, this.title);
+        this.content = Objects.requireNonNullElse(content, this.content);
     }
 
     public void replaceTags(Collection<Tag> tags) {

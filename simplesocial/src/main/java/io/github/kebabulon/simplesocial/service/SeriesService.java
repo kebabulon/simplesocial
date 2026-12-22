@@ -68,9 +68,9 @@ public class SeriesService {
     }
 
     private Post getOwnedPost(long postId, long currentUserId) {
-        Post post = postRepository.findById(postId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
+        Post post = postRepository.findVisiblePost(postId, currentUserId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
 
-        if (post.isDraft()) {
+        if (!post.isPublished()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found");
         }
 
@@ -90,11 +90,11 @@ public class SeriesService {
     }
 
     @Transactional(readOnly = true)
-    public SeriesDetailsResponse getSeriesDetails(long seriesId) {
+    public SeriesDetailsResponse getSeriesDetails(long seriesId, long currentUserId) {
         Series series = seriesRepository.findById(seriesId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Series not found"));
 
         List<SeriesPostResponse> posts = postRepository
-                .findAllByDraftFalseAndSeries_IdOrderBySeriesPositionAsc(seriesId)
+                .getSeriesPosts(seriesId, currentUserId)
                 .stream()
                 .map(post -> new SeriesPostResponse(
                         post.getId(), post.getTitle(), post.getSeriesPosition()))
