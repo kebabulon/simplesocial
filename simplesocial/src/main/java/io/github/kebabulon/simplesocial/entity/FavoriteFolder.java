@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -27,6 +28,7 @@ public class FavoriteFolder {
     private User user;
 
     @Getter(AccessLevel.NONE)
+    @BatchSize(size = 100)
     @ManyToMany
     @JoinTable(name = "favorite_folder_posts",
             joinColumns = @JoinColumn(name = "folder_id"),

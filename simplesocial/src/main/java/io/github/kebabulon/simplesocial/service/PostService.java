@@ -1,16 +1,16 @@
 package io.github.kebabulon.simplesocial.service;
 
 import io.github.kebabulon.simplesocial.dto.PostResponse;
+import io.github.kebabulon.simplesocial.dto.SeriesPostResponse;
 import io.github.kebabulon.simplesocial.dto.UserResponse;
 import io.github.kebabulon.simplesocial.entity.Post;
 import io.github.kebabulon.simplesocial.entity.PostStatus;
 import io.github.kebabulon.simplesocial.entity.PostVisibility;
+import io.github.kebabulon.simplesocial.entity.Series;
 import io.github.kebabulon.simplesocial.entity.Tag;
 import io.github.kebabulon.simplesocial.entity.User;
 import io.github.kebabulon.simplesocial.mapper.PostMapper;
-import io.github.kebabulon.simplesocial.repository.FavoriteFolderRepository;
 import io.github.kebabulon.simplesocial.repository.PostRepository;
-import io.github.kebabulon.simplesocial.repository.TagRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,15 +23,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class PostService {
     private final PostRepository postRepository;
     private final UserService userService;
-    private final TagRepository tagRepository;
+    private final TagService tagService;
     private final PostMapper postMapper;
-    private final FavoriteFolderRepository folderRepository;
 
     @Transactional
     public PostResponse createPost(long userId, String title, String content,
@@ -84,6 +84,30 @@ public class PostService {
     @Transactional(readOnly = true)
     public PostResponse getPostResponse(long postId, long currentUserId) {
         return postMapper.toResponse(getVisiblePost(postId, currentUserId));
+    }
+
+    @Transactional(readOnly = true)
+    public UUID getShareToken(long postId, long userId) {
+        Post post = getOwnedPost(postId, userId);
+        if (!post.isPublished() || post.getVisibility() != PostVisibility.UNLISTED) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Share link not found");
+        }
+        return post.getShareToken();
+    }
+
+    @Transactional(readOnly = true)
+    public PostResponse getSharedPost(UUID token) {
+        return postRepository.findByShareTokenAndStatusAndVisibility(
+                        token, PostStatus.PUBLISHED, PostVisibility.UNLISTED)
+                .map(postMapper::toResponse)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PostResponse> getUnlistedPosts(long userId, Pageable pageable) {
+        return postRepository.findAllByUserIdAndStatusAndVisibilityOrderByUpdatedAtDescIdDesc(
+                        userId, PostStatus.PUBLISHED, PostVisibility.UNLISTED, pageable)
+                .map(postMapper::toResponse);
     }
 
     @Transactional(readOnly = true)
@@ -142,6 +166,22 @@ public class PostService {
                 .map(postMapper::toResponse);
     }
 
+    @Transactional
+    public void hidePost(long postId, long userId) {
+        Post post = requirePublished(getVisiblePostForUpdate(postId, userId));
+        post.hideFor(userService.getUser(userId));
+    }
+
+    @Transactional
+    public void unhidePost(long postId, long userId) {
+        postRepository.removeHiddenPost(postId, userId);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PostResponse> getHiddenPosts(long userId, Pageable pageable) {
+        return postRepository.getHiddenPosts(userId, pageable).map(postMapper::toResponse);
+    }
+
     @Transactional(readOnly = true)
     public Page<PostResponse> getUserPosts(long userId, long viewerId, Pageable pageable) {
         return postRepository.getUserPosts(userId, viewerId, pageable)
@@ -171,15 +211,17 @@ public class PostService {
         return postMapper.toResponse(post);
     }
 
-    @Transactional
-    public void deletePost(long postId, long requesterId) {
+    Post getPostForDeletion(long postId, long requesterId) {
         Post post = getVisiblePostForUpdate(postId, requesterId);
         boolean isAuthor = post.getUser().getId() == requesterId;
         if (!isAuthor && !userService.getUser(requesterId).isPoweruser()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not allowed");
         }
-        postRepository.deleteLikes(postId);
-        folderRepository.removePostFromAllFolders(postId);
+        return post;
+    }
+
+    void deletePost(Post post) {
+        postRepository.deleteLikes(post.getId());
         postRepository.delete(post);
     }
 
@@ -210,24 +252,61 @@ public class PostService {
     }
 
     Post saveFavorite(long postId, long currentUserId) {
-        Post post = requirePublished(getVisiblePostForUpdate(postId, currentUserId));
+        Post post = getPublishedPostForUpdate(postId, currentUserId);
         User currentUser = userService.getUser(currentUserId);
         post.addToFavorites(currentUser);
         return post;
     }
 
-    @Transactional
-    public void removeFromFavorites(long postId, long currentUserId) {
-        Post post = requirePublished(getVisiblePostForUpdate(postId, currentUserId));
-        User currentUser = userService.getUser(currentUserId);
-        folderRepository.removePostFromUserFolders(postId, currentUserId);
-        post.removeFromFavorites(currentUser);
+    Post getPublishedPostForUpdate(long postId, long currentUserId) {
+        return requirePublished(getVisiblePostForUpdate(postId, currentUserId));
+    }
+
+    void removeFromFavorites(Post post, long currentUserId) {
+        post.removeFromFavorites(userService.getUser(currentUserId));
     }
 
     @Transactional(readOnly = true)
     public Page<PostResponse> getFavorites(long userId, Pageable pageable) {
         return postRepository.getFavorites(userId, pageable)
                 .map(postMapper::toResponse);
+    }
+
+    Page<PostResponse> getFolderPosts(long folderId, long userId, Pageable pageable) {
+        return postRepository.getFolderPosts(folderId, userId, pageable).map(postMapper::toResponse);
+    }
+
+    List<SeriesPostResponse> getSeriesPosts(long seriesId, long currentUserId) {
+        return postRepository.getSeriesPosts(seriesId, currentUserId).stream()
+                .map(post -> new SeriesPostResponse(post.getId(), post.getTitle(), post.getSeriesPosition()))
+                .toList();
+    }
+
+    void addPostToSeries(Series series, long postId, int position, long currentUserId) {
+        Post post = getOwnedPublishedPost(postId, currentUserId);
+        if (post.getSeries() != null && post.getSeries().getId() != series.getId()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Post belongs to another series");
+        }
+        if (postRepository.existsBySeries_IdAndSeriesPositionAndIdNot(series.getId(), position, postId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Position is already taken");
+        }
+        post.addToSeries(series, position);
+    }
+
+    void removePostFromSeries(long seriesId, long postId, long currentUserId) {
+        Post post = getOwnedPublishedPost(postId, currentUserId);
+        if (post.getSeries() == null || post.getSeries().getId() != seriesId) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found in this series");
+        }
+        post.removeFromSeries();
+    }
+
+    private Post getOwnedPublishedPost(long postId, long currentUserId) {
+        Post post = getPublishedPostForUpdate(postId, currentUserId);
+        if (post.getUser().getId() != currentUserId) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your post");
+        }
+        return post;
     }
 
     private List<Tag> resolveTags(List<String> tagNames) {
@@ -240,19 +319,7 @@ public class PostService {
             names.add(normalizeTagName(tagName));
         }
 
-        List<Tag> existingTags = tagRepository.findAllByNameIn(names);
-        if (existingTags.size() == names.size()) {
-            return existingTags;
-        }
-
-        Set<String> missingNames = new TreeSet<>(names);
-        for (Tag tag : existingTags) {
-            missingNames.remove(tag.getName());
-        }
-        for (String missingName : missingNames) {
-            tagRepository.upsertByName(missingName);
-        }
-        return tagRepository.findAllByNameIn(names);
+        return tagService.getOrCreateTags(names);
     }
 
     private String normalizeTagName(String name) {

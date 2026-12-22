@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 @Entity
 @Table(name = "posts")
@@ -41,6 +42,19 @@ public class Post {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20, columnDefinition = "varchar(20) default 'PUBLIC'")
     private PostVisibility visibility = PostVisibility.PUBLIC;
+
+    @Column(name = "share_token", unique = true)
+    private UUID shareToken;
+
+    @Builder.Default
+    @ManyToMany
+    @JoinTable(
+            name = "hidden_posts",
+            joinColumns = @JoinColumn(name = "post_id"),
+            inverseJoinColumns = @JoinColumn(name = "user_id"),
+            uniqueConstraints = @UniqueConstraint(columnNames = {"post_id", "user_id"})
+    )
+    private Set<User> hiddenBy = new HashSet<>();
 
     @Builder.Default
     @ManyToMany
@@ -114,6 +128,15 @@ public class Post {
 
     public void changeVisibility(PostVisibility visibility) {
         this.visibility = Objects.requireNonNull(visibility);
+        if (visibility != PostVisibility.UNLISTED) {
+            shareToken = null;
+        } else if (shareToken == null) {
+            shareToken = UUID.randomUUID();
+        }
+    }
+
+    public void hideFor(User user) {
+        hiddenBy.add(user);
     }
 
     public void publish() {

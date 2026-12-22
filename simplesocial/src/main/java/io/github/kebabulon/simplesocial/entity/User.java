@@ -50,6 +50,15 @@ public class User
 
     @ManyToMany
     @JoinTable(
+            name = "muted_authors",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "author_id"),
+            uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "author_id"})
+    )
+    private Set<User> mutedAuthors = new HashSet<>();
+
+    @ManyToMany
+    @JoinTable(
             name = "post_likes",
             joinColumns = @JoinColumn(name = "user_id"),
             inverseJoinColumns = @JoinColumn(name = "post_id"),
@@ -105,6 +114,14 @@ public class User
     }
     public boolean unfollow(User targetUser) {
         return following.remove(targetUser);
+    }
+
+    public void muteAuthor(User author) {
+        mutedAuthors.add(author);
+    }
+
+    public void unmuteAuthor(User author) {
+        mutedAuthors.remove(author);
     }
 
     public void like(Post post){

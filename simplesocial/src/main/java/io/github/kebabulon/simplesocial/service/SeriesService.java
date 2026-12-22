@@ -4,11 +4,9 @@ import io.github.kebabulon.simplesocial.dto.SeriesDetailsResponse;
 import io.github.kebabulon.simplesocial.dto.SeriesPostResponse;
 import io.github.kebabulon.simplesocial.dto.SeriesRequest;
 import io.github.kebabulon.simplesocial.dto.SeriesResponse;
-import io.github.kebabulon.simplesocial.entity.Post;
 import io.github.kebabulon.simplesocial.entity.Series;
 import io.github.kebabulon.simplesocial.entity.User;
 import io.github.kebabulon.simplesocial.mapper.SeriesMapper;
-import io.github.kebabulon.simplesocial.repository.PostRepository;
 import io.github.kebabulon.simplesocial.repository.SeriesRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +24,7 @@ public class SeriesService {
     private final SeriesRepository seriesRepository;
     private final UserService userService;
     private final SeriesMapper seriesMapper;
-    private final PostRepository postRepository;
+    private final PostService postService;
 
     @Transactional
     public SeriesResponse createSeries(SeriesRequest request, long authorId){
@@ -42,18 +40,7 @@ public class SeriesService {
         }
 
         Series series = getOwnedSeries(seriesId, currentUserId);
-        Post post = getOwnedPost(postId, currentUserId);
-
-        if (post.getSeries() != null && post.getSeries().getId() != seriesId) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Post belongs to another series");
-        }
-
-        if (postRepository.existsBySeries_IdAndSeriesPositionAndIdNot(
-                seriesId, position, postId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Position is already taken");
-        }
-        post.addToSeries(series, position);
+        postService.addPostToSeries(series, postId, position, currentUserId);
     }
 
 
@@ -65,20 +52,6 @@ public class SeriesService {
         }
 
         return series;
-    }
-
-    private Post getOwnedPost(long postId, long currentUserId) {
-        Post post = postRepository.findVisiblePost(postId, currentUserId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
-
-        if (!post.isPublished()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found");
-        }
-
-        if (post.getUser().getId() != currentUserId) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your post");
-        }
-
-        return post;
     }
 
     @Transactional(readOnly = true)
@@ -93,12 +66,7 @@ public class SeriesService {
     public SeriesDetailsResponse getSeriesDetails(long seriesId, long currentUserId) {
         Series series = seriesRepository.findById(seriesId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Series not found"));
 
-        List<SeriesPostResponse> posts = postRepository
-                .getSeriesPosts(seriesId, currentUserId)
-                .stream()
-                .map(post -> new SeriesPostResponse(
-                        post.getId(), post.getTitle(), post.getSeriesPosition()))
-                .toList();
+        List<SeriesPostResponse> posts = postService.getSeriesPosts(seriesId, currentUserId);
 
         return new SeriesDetailsResponse(seriesMapper.toResponse(series), posts);
     }
@@ -106,12 +74,6 @@ public class SeriesService {
     @Transactional
     public void removePost(long seriesId, long postId, long currentUserId) {
         getOwnedSeries(seriesId, currentUserId);
-        Post post = getOwnedPost(postId, currentUserId);
-
-        if (post.getSeries() == null || post.getSeries().getId() != seriesId) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found in this series");
-        }
-
-        post.removeFromSeries();
+        postService.removePostFromSeries(seriesId, postId, currentUserId);
     }
 }

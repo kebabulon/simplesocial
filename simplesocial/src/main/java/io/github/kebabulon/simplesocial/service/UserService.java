@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -32,8 +33,13 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public User findByUsername(String username) {
-        return userRepository.findByUsername(username)
+        return findUserByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<User> findUserByUsername(String username) {
+        return userRepository.findByUsername(username);
     }
 
     public boolean checkPassword(User user, String rawPassword) {
@@ -86,5 +92,28 @@ public class UserService {
     @Transactional(readOnly = true)
     public List<UserResponse> getFollowing(long userId) {
         return getUser(userId).getFollowing().stream().map(userMapper::toResponse).toList();
+    }
+
+    @Transactional
+    public void muteAuthor(long authorId, long userId) {
+        if (authorId == userId) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot mute yourself");
+        }
+        getUserForUpdate(userId).muteAuthor(getUser(authorId));
+    }
+
+    @Transactional
+    public void unmuteAuthor(long authorId, long userId) {
+        getUserForUpdate(userId).unmuteAuthor(getUser(authorId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<UserResponse> getMutedAuthors(long userId) {
+        return userRepository.findMutedAuthors(userId).stream().map(userMapper::toResponse).toList();
+    }
+
+    private User getUserForUpdate(long userId) {
+        return userRepository.findForUpdate(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 }

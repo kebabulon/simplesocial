@@ -1,6 +1,6 @@
 package io.github.kebabulon.simplesocial.security;
 
-import io.github.kebabulon.simplesocial.repository.UserRepository;
+import io.github.kebabulon.simplesocial.service.UserService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -20,7 +20,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
-    private final UserRepository userRepository;
+    private final UserService userService;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException{
@@ -42,7 +42,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String username = claims.getSubject();
 
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
-                userRepository.findByUsername(username).ifPresent(user -> {
+                userService.findUserByUsername(username).ifPresent(user -> {
                     List<SimpleGrantedAuthority> authorities = extractAuthorities(claims);
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(user, null, authorities);

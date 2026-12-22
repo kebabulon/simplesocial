@@ -6,9 +6,7 @@ import io.github.kebabulon.simplesocial.dto.PostResponse;
 import io.github.kebabulon.simplesocial.entity.FavoriteFolder;
 import io.github.kebabulon.simplesocial.entity.Post;
 import io.github.kebabulon.simplesocial.mapper.FavoriteFolderMapper;
-import io.github.kebabulon.simplesocial.mapper.PostMapper;
 import io.github.kebabulon.simplesocial.repository.FavoriteFolderRepository;
-import io.github.kebabulon.simplesocial.repository.PostRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -26,8 +24,6 @@ public class FavoriteFolderService {
 
     private final FavoriteFolderRepository folderRepository;
     private final FavoriteFolderMapper folderMapper;
-    private final PostRepository postRepository;
-    private final PostMapper postMapper;
     private final PostService postService;
     private final UserService userService;
 
@@ -61,7 +57,7 @@ public class FavoriteFolderService {
         if (!folderRepository.existsByIdAndUser_Id(folderId, userId)) {
             throw folderNotFound();
         }
-        return postRepository.getFolderPosts(folderId, userId, pageable).map(postMapper::toResponse);
+        return postService.getFolderPosts(folderId, userId, pageable);
     }
 
     @Transactional
@@ -76,6 +72,20 @@ public class FavoriteFolderService {
     @Transactional
     public void removePost(long folderId, long postId, long userId) {
         getOwnedFolder(folderId, userId).removePost(postId);
+    }
+
+    void removePostFromAllFolders(long postId) {
+        removePostFromFolders(postId, folderRepository.findDistinctByPosts_Id(postId));
+    }
+
+    void removePostFromUserFolders(long postId, long userId) {
+        removePostFromFolders(postId, folderRepository.findDistinctByUser_IdAndPosts_Id(userId, postId));
+    }
+
+    private void removePostFromFolders(long postId, List<FavoriteFolder> folders) {
+        for (FavoriteFolder folder : folders) {
+            folder.removePost(postId);
+        }
     }
 
     private FavoriteFolderResponse saveFolder(FavoriteFolder folder) {

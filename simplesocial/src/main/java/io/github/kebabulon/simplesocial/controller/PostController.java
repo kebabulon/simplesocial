@@ -7,16 +7,19 @@ import io.github.kebabulon.simplesocial.dto.PostRequest;
 import io.github.kebabulon.simplesocial.dto.PostResponse;
 import io.github.kebabulon.simplesocial.dto.DraftRequest;
 import io.github.kebabulon.simplesocial.service.PostService;
+import io.github.kebabulon.simplesocial.service.PostRemovalService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
@@ -26,6 +29,7 @@ public class PostController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final PostService postService;
+    private final PostRemovalService postRemovalService;
 
 
     @PostMapping
@@ -58,6 +62,30 @@ public class PostController {
             @PathVariable long id,
             @AuthenticationPrincipal User currentUser) {
         return ResponseEntity.ok(postService.getPostResponse(id, currentUser.getId()));
+    }
+
+    @GetMapping("/{id}/share")
+    public ResponseEntity<ShareResponse> getShareLink(
+            @PathVariable long id, @AuthenticationPrincipal User currentUser) {
+        UUID token = postService.getShareToken(id, currentUser.getId());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new ShareResponse(token));
+    }
+
+    @GetMapping("/shared/{token}")
+    public ResponseEntity<PostResponse> getSharedPost(@PathVariable UUID token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(postService.getSharedPost(token));
+    }
+
+    @GetMapping("/unlisted")
+    public ResponseEntity<PagedModel<PostResponse>> getUnlistedPosts(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Page<PostResponse> posts = postService.getUnlistedPosts(currentUser.getId(), pageOf(page, size));
+        return ResponseEntity.ok(new PagedModel<>(posts));
+    }
+
+    public record ShareResponse(UUID token) {
     }
 
     @GetMapping
@@ -163,7 +191,7 @@ public class PostController {
     public ResponseEntity<Void> removeFromFavorites(
             @PathVariable("id") long postId,
             @AuthenticationPrincipal User currentUser) {
-        postService.removeFromFavorites(postId, currentUser.getId());
+        postRemovalService.removeFromFavorites(postId, currentUser.getId());
         return ResponseEntity.noContent().build();
     }
 
@@ -174,6 +202,27 @@ public class PostController {
             @RequestParam(defaultValue = "20") int size) {
         Page<PostResponse> posts = postService.getArchivedPosts(currentUser.getId(), pageOf(page, size));
         return ResponseEntity.ok(new PagedModel<>(posts));
+    }
+
+    @GetMapping("/hidden")
+    public ResponseEntity<PagedModel<PostResponse>> getHiddenPosts(
+            @AuthenticationPrincipal User currentUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        Page<PostResponse> posts = postService.getHiddenPosts(currentUser.getId(), pageOf(page, size));
+        return ResponseEntity.ok(new PagedModel<>(posts));
+    }
+
+    @PutMapping("/{id}/hidden")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void hidePost(@PathVariable long id, @AuthenticationPrincipal User currentUser) {
+        postService.hidePost(id, currentUser.getId());
+    }
+
+    @DeleteMapping("/{id}/hidden")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unhidePost(@PathVariable long id, @AuthenticationPrincipal User currentUser) {
+        postService.unhidePost(id, currentUser.getId());
     }
 
     @PutMapping("/{id}/archive")
@@ -194,7 +243,7 @@ public class PostController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deletePost(@PathVariable long id, @AuthenticationPrincipal User currentUser) {
-        postService.deletePost(id, currentUser.getId());
+        postRemovalService.deletePost(id, currentUser.getId());
         return ResponseEntity.noContent().build();
     }
 
