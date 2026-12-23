@@ -153,8 +153,8 @@ public class PostService {
 
     @Transactional(readOnly = true)
     public Page<PostResponse> getFeed(long viewerId, String tag, String query, Pageable pageable) {
-        String tagName = tag == null ? null : normalizeTagName(tag);
-        String title = query == null || query.isBlank() ? null : query.strip();
+        String tagName = tag == null ? "" : normalizeTagName(tag);
+        String title = query == null ? "" : query.strip();
 
         return postRepository.getFeed(viewerId, tagName, title, pageable)
                 .map(postMapper::toResponse);

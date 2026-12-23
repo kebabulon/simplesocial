@@ -54,9 +54,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     @EntityGraph(attributePaths = "user")
     @Query("select p from Post p where " + PUBLISHED + """
-            and (:tag is null or exists (select t.id from p.tags t where t.name = :tag))
-            and (:title is null or locate(lower(:title), lower(p.title)) > 0)
-            and (:title is not null or (
+            and (:tag = '' or exists (select t.id from p.tags t where t.name = :tag))
+            and (:title = '' or locate(lower(:title), lower(p.title)) > 0)
+            and (:title <> '' or (
             """ + FEED_FILTER + "))" + NEWEST)
     Page<Post> getFeed(long viewerId, String tag, String title, Pageable pageable);
 

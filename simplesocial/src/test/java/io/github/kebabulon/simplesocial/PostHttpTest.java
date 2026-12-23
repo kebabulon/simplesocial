@@ -126,6 +126,8 @@ class PostHttpTest {
         PostPage filtered = getPage(author, "/posts?tag=java");
         assertEquals(List.of(saved), filtered.content());
         assertEquals(1L, filtered.page().totalElements());
+        assertTrue(getPage(author, "/posts").content().contains(saved));
+        assertEquals(List.of(saved), getPage(author, "/posts?q=TAGGED").content());
     }
 
     @Test

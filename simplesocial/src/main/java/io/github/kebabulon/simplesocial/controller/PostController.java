@@ -5,6 +5,7 @@ import io.github.kebabulon.simplesocial.entity.User;
 import lombok.RequiredArgsConstructor;
 import io.github.kebabulon.simplesocial.dto.PostRequest;
 import io.github.kebabulon.simplesocial.dto.PostResponse;
+import io.github.kebabulon.simplesocial.dto.ShareResponse;
 import io.github.kebabulon.simplesocial.dto.DraftRequest;
 import io.github.kebabulon.simplesocial.service.PostService;
 import io.github.kebabulon.simplesocial.service.PostRemovalService;
@@ -83,9 +84,6 @@ public class PostController {
             @RequestParam(defaultValue = "20") int size) {
         Page<PostResponse> posts = postService.getUnlistedPosts(currentUser.getId(), pageOf(page, size));
         return ResponseEntity.ok(new PagedModel<>(posts));
-    }
-
-    public record ShareResponse(UUID token) {
     }
 
     @GetMapping
