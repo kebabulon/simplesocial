@@ -1,6 +1,7 @@
 package io.github.kebabulon.simplesocial.service;
 
 import io.github.kebabulon.simplesocial.entity.Post;
+import io.github.kebabulon.simplesocial.repository.CommentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,11 +11,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class PostRemovalService {
     private final PostService postService;
     private final FavoriteFolderService folderService;
+    private final CommentRepository comments;
 
     @Transactional
     public void deletePost(long postId, long userId) {
         Post post = postService.getPostForDeletion(postId, userId);
         folderService.removePostFromAllFolders(postId);
+        comments.deleteByPostId(postId);
         postService.deletePost(post);
     }
 

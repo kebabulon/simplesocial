@@ -2,8 +2,10 @@ package io.github.kebabulon.simplesocial;
 
 import io.github.kebabulon.simplesocial.dto.AuthRequest;
 import io.github.kebabulon.simplesocial.dto.AuthResponse;
+import io.github.kebabulon.simplesocial.dto.CommentResponse;
 import io.github.kebabulon.simplesocial.dto.PostResponse;
 import io.github.kebabulon.simplesocial.dto.UserResponse;
+import io.github.kebabulon.simplesocial.repository.CommentRepository;
 import io.github.kebabulon.simplesocial.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,9 @@ class PostHttpTest {
 
     @Autowired
     private UserRepository users;
+
+    @Autowired
+    private CommentRepository comments;
 
     private RestClient http;
 
@@ -123,6 +128,68 @@ class PostHttpTest {
         assertEquals(1L, filtered.page().totalElements());
     }
 
+    @Test
+    void createsListsAndDeletesCommentsWithBoundedPagination() {
+        Account author = register("comment-author");
+        PostResponse post = createPost(author, "Post with comments", "Text");
+        String path = "/posts/" + post.id() + "/comments";
+
+        ResponseEntity<CommentResponse> created = author.http().post().uri(path)
+                .body(Map.of("content", "First comment"))
+                .retrieve().toEntity(CommentResponse.class);
+        assertEquals(HttpStatus.CREATED, created.getStatusCode());
+        CommentResponse comment = created.getBody();
+        assertEquals(post.id(), comment.postId());
+        assertEquals(author.id(), comment.userId());
+        assertEquals("First comment", comment.content());
+
+        CommentPage firstPage = getCommentPage(author, path + "?page=-1&size=0");
+        assertEquals(0, firstPage.number());
+        assertEquals(1, firstPage.size());
+        assertEquals(List.of(comment), firstPage.content());
+        assertEquals(100, getCommentPage(author, path + "?size=101").size());
+
+        assertEquals(HttpStatus.NO_CONTENT, author.http().delete().uri(path + "/{id}", comment.id())
+                .retrieve().toBodilessEntity().getStatusCode());
+        assertTrue(getCommentPage(author, path).content().isEmpty());
+    }
+
+    @Test
+    void deniesReadingAndCreatingCommentsOnAnotherUsersPrivatePost() {
+        Account author = register("private-comment-author");
+        Account reader = register("private-comment-reader");
+        PostResponse post = author.http().post().uri("/posts")
+                .body(Map.of("title", "Private post", "content", "Text", "visibility", "PRIVATE"))
+                .retrieve().body(PostResponse.class);
+        String path = "/posts/" + post.id() + "/comments";
+
+        assertTrue(getCommentPage(author, path).content().isEmpty());
+        assertThrows(HttpClientErrorException.NotFound.class, () -> getCommentPage(reader, path));
+        assertThrows(HttpClientErrorException.NotFound.class, () -> reader.http().post().uri(path)
+                .body(Map.of("content", "Comment on a private post"))
+                .retrieve().toBodilessEntity());
+    }
+
+    @Test
+    void deletingPostAlsoDeletesItsComments() {
+        Account author = register("commented-post-author");
+        Account reader = register("commented-post-reader");
+        PostResponse post = createPost(author, "Post to delete", "Text");
+        CommentResponse comment = reader.http().post().uri("/posts/{id}/comments", post.id())
+                .body(Map.of("content", "Comment by the reader"))
+                .retrieve().body(CommentResponse.class);
+
+        assertTrue(comments.existsById(comment.id()));
+        assertEquals(HttpStatus.NO_CONTENT, author.http().delete().uri("/posts/{id}", post.id())
+                .retrieve().toBodilessEntity().getStatusCode());
+        assertFalse(comments.existsById(comment.id()));
+        assertThrows(HttpClientErrorException.NotFound.class, () -> readPost(author, post.id()));
+    }
+
+    private CommentPage getCommentPage(Account reader, String path) {
+        return reader.http().get().uri(path).retrieve().body(CommentPage.class);
+    }
+
     private Account register(String username) {
         ResponseEntity<AuthResponse> response = http.post().uri("/auth/register")
                 .body(new AuthRequest(username, "test-password"))
@@ -165,6 +232,7 @@ class PostHttpTest {
     private record Account(long id, RestClient http) {}
 
     private record PostPage(List<PostResponse> content, PageInfo page) {}
+    private record CommentPage(List<CommentResponse> content, int size, int number) {}
 
     private record PageInfo(int size, int number, long totalElements, int totalPages) {}
 }

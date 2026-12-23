@@ -1,5 +1,12 @@
 package io.github.kebabulon.simplesocial.service;
 
+import io.github.kebabulon.simplesocial.dto.CommentRequest;
+import io.github.kebabulon.simplesocial.dto.CommentResponse;
+import io.github.kebabulon.simplesocial.entity.Comment;
+import io.github.kebabulon.simplesocial.entity.Post;
+import io.github.kebabulon.simplesocial.entity.User;
+import io.github.kebabulon.simplesocial.mapper.CommentMapper;
+import io.github.kebabulon.simplesocial.repository.CommentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -7,13 +14,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import io.github.kebabulon.simplesocial.repository.CommentRepository;
-import io.github.kebabulon.simplesocial.entity.Comment;
-import io.github.kebabulon.simplesocial.entity.Post;
-import io.github.kebabulon.simplesocial.entity.User;
-import io.github.kebabulon.simplesocial.mapper.CommentMapper;
-import io.github.kebabulon.simplesocial.dto.CommentRequest;
-import io.github.kebabulon.simplesocial.dto.CommentResponse;
 
 @Service
 @RequiredArgsConstructor
@@ -25,16 +25,16 @@ public class CommentService {
 
     @Transactional
     public CommentResponse createComment(long postId, long userId, CommentRequest request) {
+        Post post = postService.getVisiblePostForUpdate(postId, userId);
         User user = userService.getUser(userId);
-        Post post = postService.getPost(postId);
         Comment comment = Comment.create(post, user, request.content());
         Comment savedComment = commentRepository.save(comment);
         return commentMapper.toResponse(savedComment);
     }
 
     @Transactional(readOnly = true)
-    public Page<CommentResponse> getComments(long postId, Pageable pageable) {
-        postService.getPost(postId);
+    public Page<CommentResponse> getComments(long postId, long userId, Pageable pageable) {
+        postService.getPost(postId, userId);
         Page<Comment> comments = commentRepository.findAllByPost_IdOrderByCreatedAtDescIdDesc(postId, pageable);
 
         return comments.map(commentMapper::toResponse);

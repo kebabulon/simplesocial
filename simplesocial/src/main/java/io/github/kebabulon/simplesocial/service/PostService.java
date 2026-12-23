@@ -60,16 +60,16 @@ public class PostService {
         return postMapper.toResponse(savedPost);
     }
 
-    private Post getVisiblePost(long postId, long currentUserId) {
+    Post getPost(long postId, long currentUserId) {
         return postRepository.findVisiblePost(postId, currentUserId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
     }
 
     private Post getPublishedPost(long postId, long currentUserId) {
-        return requirePublished(getVisiblePost(postId, currentUserId));
+        return requirePublished(getPost(postId, currentUserId));
     }
 
-    private Post getVisiblePostForUpdate(long postId, long currentUserId) {
+    Post getVisiblePostForUpdate(long postId, long currentUserId) {
         return postRepository.findVisiblePostForUpdate(postId, currentUserId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Post not found"));
     }
@@ -83,7 +83,7 @@ public class PostService {
 
     @Transactional(readOnly = true)
     public PostResponse getPostResponse(long postId, long currentUserId) {
-        return postMapper.toResponse(getVisiblePost(postId, currentUserId));
+        return postMapper.toResponse(getPost(postId, currentUserId));
     }
 
     @Transactional(readOnly = true)
@@ -126,7 +126,7 @@ public class PostService {
     }
 
     private Post getOwnedPost(long postId, long currentUserId) {
-        Post post = getVisiblePost(postId, currentUserId);
+        Post post = getPost(postId, currentUserId);
         if (post.getUser().getId() != currentUserId) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your post");
         }
